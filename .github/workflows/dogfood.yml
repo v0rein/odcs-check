@@ -1,0 +1,31 @@
+name: dogfood
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  dogfood:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - run: scripts/fetch-releases.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # Run every contract even if one fails, then fail the job if any did. bridge.yaml has two servers.
+      - name: odcs-check test every contract
+        run: |
+          rc=0
+          run() { echo "::group::odcs-check test $*"; odcs-check test "$@" || rc=1; echo "::endgroup::"; }
+          run contracts/bps-wilayah/bridge.yaml --server parquet
+          run contracts/bps-wilayah/bridge.yaml --server csv
+          for f in contracts/bps-wilayah/run_log.yaml contracts/harga-pangan/*.yaml; do run "$f"; done
+          exit $rc
