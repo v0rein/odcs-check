@@ -1,0 +1,20 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-retention-unsupported
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/retention_unsupported.parquet
+schema:
+- name: data
+  properties:
+  - name: ts
+    logicalType: timestamp
+slaProperties:
+- property: retention
+  value: 1
+  unit: d
+  element: data.ts

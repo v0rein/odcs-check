@@ -1,0 +1,20 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-freshness-other-sla
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/freshness_other_sla.parquet
+schema:
+- name: data
+  properties:
+  - name: id
+    logicalType: integer
+slaProperties:
+- property: latency
+  value: 1
+  unit: d
+  element: data.id

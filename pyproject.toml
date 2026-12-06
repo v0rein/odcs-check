@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "odcs-check"
+dynamic = ["version"]
+description = "Check a Parquet or CSV file against an ODCS v3 data contract subset."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = ["duckdb>=1.1", "PyYAML>=6"]
+
+[project.scripts]
+odcs-check = "odcs_check.cli:main"
+
+[tool.setuptools]
+packages = ["odcs_check"]
+
+[tool.setuptools.dynamic]
+version = { attr = "odcs_check.__version__" }

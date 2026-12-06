@@ -1,0 +1,18 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-quality-no-type-unsupported
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/quality_no_type_unsupported.parquet
+schema:
+- name: data
+  properties:
+  - name: id
+    logicalType: integer
+  quality:
+  - description: x
+    mustBe: 0

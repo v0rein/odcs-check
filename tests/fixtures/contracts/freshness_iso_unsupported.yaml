@@ -1,0 +1,19 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-freshness-iso-unsupported
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/freshness_iso_unsupported.parquet
+schema:
+- name: data
+  properties:
+  - name: ts
+    logicalType: timestamp
+slaProperties:
+- property: freshness
+  value: P2D
+  element: data.ts

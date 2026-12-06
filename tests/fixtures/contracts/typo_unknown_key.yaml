@@ -1,0 +1,16 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-typo-unknown-key
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/typo_unknown_key.parquet
+schema:
+- name: data
+  properties:
+  - name: id
+    logicalType: integer
+    requird: true

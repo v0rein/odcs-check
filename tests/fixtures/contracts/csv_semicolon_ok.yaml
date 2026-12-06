@@ -1,0 +1,17 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-csv-semicolon-ok
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: csv
+  path: tests/fixtures/build/csv_semicolon_ok.csv
+schema:
+- name: data
+  properties:
+  - name: a
+    logicalType: integer
+  - name: b
+    logicalType: string

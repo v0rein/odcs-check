@@ -1,0 +1,17 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-lto-format-unsupported
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/lto_format_unsupported.parquet
+schema:
+- name: data
+  properties:
+  - name: v
+    logicalType: string
+    logicalTypeOptions:
+      format: email

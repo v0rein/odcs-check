@@ -1,0 +1,20 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-percent-rowcount-unsupported
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/percent_rowcount_unsupported.parquet
+schema:
+- name: data
+  properties:
+  - name: id
+    logicalType: integer
+  quality:
+  - type: library
+    metric: rowCount
+    unit: percent
+    mustBeLessThan: 50

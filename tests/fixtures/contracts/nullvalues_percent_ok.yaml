@@ -1,0 +1,20 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-nullvalues-percent-ok
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/nullvalues_percent_ok.parquet
+schema:
+- name: data
+  properties:
+  - name: v
+    logicalType: integer
+    quality:
+    - type: library
+      metric: nullValues
+      unit: percent
+      mustBeLessThan: 30

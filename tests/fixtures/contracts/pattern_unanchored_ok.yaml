@@ -1,0 +1,17 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-pattern-unanchored-ok
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/pattern_unanchored_ok.parquet
+schema:
+- name: data
+  properties:
+  - name: v
+    logicalType: string
+    logicalTypeOptions:
+      pattern: '[0-9]{4}'

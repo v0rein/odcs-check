@@ -1,0 +1,21 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-invalid-pattern-bad
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/invalid_pattern_bad.parquet
+schema:
+- name: data
+  properties:
+  - name: v
+    logicalType: string
+    quality:
+    - type: library
+      metric: invalidValues
+      arguments:
+        pattern: ^[A-Z]+$
+      mustBe: 0

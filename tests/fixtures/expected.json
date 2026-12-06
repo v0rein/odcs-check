@@ -1,0 +1,770 @@
+{
+ "apiversion_unsupported": {
+  "odcs-check": "error",
+  "dcc": "error"
+ },
+ "column_case_mismatch": {
+  "odcs-check": "fail",
+  "dcc": "pass"
+ },
+ "csv_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "csv_empty_is_null_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "csv_float_to_integer_bad": {
+  "odcs-check": "fail",
+  "dcc": "pass"
+ },
+ "csv_leading_zero_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "csv_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "csv_semicolon_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "csv_type_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "csv_type_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "custom_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "customprop_additional_properties_unsupported": {
+  "odcs-check": "error",
+  "dcc": "fail"
+ },
+ "customprop_enum_unsupported": {
+  "odcs-check": "error",
+  "dcc": "fail"
+ },
+ "dupcount_groups_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "dupcount_groups_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "duplicate_property_unsupported": {
+  "odcs-check": "error",
+  "dcc": "error"
+ },
+ "dupvalues_null_keys_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "dupvalues_prop_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "dupvalues_prop_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "dupvalues_schema_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "dupvalues_schema_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "empty_csv_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "empty_csv_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "empty_parquet_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "empty_parquet_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "enum_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "enum_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "enum_plain_strings_unsupported": {
+  "odcs-check": "error",
+  "dcc": "error"
+ },
+ "exclusive_both_unsupported": {
+  "odcs-check": "error",
+  "dcc": "fail"
+ },
+ "exclusive_min_and_min_unsupported": {
+  "odcs-check": "error",
+  "dcc": "fail"
+ },
+ "exclusivemaximum_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "exclusivemaximum_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "exclusiveminimum_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "exclusiveminimum_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "extra_column_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "file_garbage_bad": {
+  "odcs-check": "error",
+  "dcc": "error"
+ },
+ "file_missing_bad": {
+  "odcs-check": "error",
+  "dcc": "error"
+ },
+ "format_uppercase_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "freshness_allnull_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "freshness_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "freshness_date_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "freshness_date_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "freshness_element_unknown_object_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "freshness_future_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "freshness_iso_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "freshness_no_element_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "freshness_noninteger_unsupported": {
+  "odcs-check": "error",
+  "dcc": "fail"
+ },
+ "freshness_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "freshness_other_sla": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "freshness_two_slas_unsupported": {
+  "odcs-check": "error",
+  "dcc": "fail"
+ },
+ "freshness_tz_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "freshness_unit_days_word_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "freshness_unit_default_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "freshness_unit_hours_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "freshness_unit_hours_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "freshness_unit_m_ambiguous": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "freshness_unit_minutes_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "freshness_unit_minutes_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "freshness_unit_seconds": {
+  "odcs-check": "error",
+  "dcc": "fail"
+ },
+ "freshness_unit_weeks": {
+  "odcs-check": "error",
+  "dcc": "fail"
+ },
+ "freshness_utc_basis_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "idents_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "idents_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "integer_int32_overflow_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "integer_physical_bigint_ok": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "invalid_pattern_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "invalid_pattern_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "invalid_percent_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "invalid_percent_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "invalid_validvalues_and_pattern_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "invalid_validvalues_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "invalid_validvalues_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "logicaltype_array_unsupported": {
+  "odcs-check": "error",
+  "dcc": "fail"
+ },
+ "lto_enum_unsupported": {
+  "odcs-check": "error",
+  "dcc": "error"
+ },
+ "lto_format_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "lto_multipleof_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "lto_wrong_type_unsupported": {
+  "odcs-check": "error",
+  "dcc": "error"
+ },
+ "maximum_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "maximum_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "maximum_timestamp_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "maximum_timestamp_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "maxlength_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "maxlength_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "minimum_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "minimum_date_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "minimum_date_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "minimum_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "minlength_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "minlength_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "missingvalues_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "missingvalues_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "missingvalues_percent_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "missingvalues_percent_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "no_checks_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "no_type_property_unsupported": {
+  "odcs-check": "error",
+  "dcc": "error"
+ },
+ "nullvalues_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "nullvalues_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "nullvalues_percent_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "nullvalues_percent_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "number_rounding_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "object_name_quote_ok": {
+  "odcs-check": "pass",
+  "dcc": "error"
+ },
+ "op_mustBeBetween_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "op_mustBeBetween_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "op_mustBeBetween_upper_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "op_mustBeGreaterOrEqualTo_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "op_mustBeGreaterOrEqualTo_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "op_mustBeGreaterThan_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "op_mustBeGreaterThan_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "op_mustBeLessOrEqualTo_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "op_mustBeLessOrEqualTo_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "op_mustBeLessThan_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "op_mustBeLessThan_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "op_mustBe_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "op_mustBe_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "op_mustNotBeBetween_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "op_mustNotBeBetween_boundary_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "op_mustNotBeBetween_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "op_mustNotBe_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "op_mustNotBe_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "path_quote_ok": {
+  "odcs-check": "pass",
+  "dcc": "error"
+ },
+ "path_space_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "pattern_anchored_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "pattern_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "pattern_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "pattern_unanchored_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "percent_denominator_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "percent_denominator_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "percent_duplicate_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "percent_rowcount_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "physicalname_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "physicaltype_alias_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "physicaltype_bad": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "physicaltype_ok": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "physicaltype_unmapped_unsupported": {
+  "odcs-check": "error",
+  "dcc": "error"
+ },
+ "pk_composite_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "pk_composite_null_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "pk_composite_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "pk_single_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "pk_single_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "presence_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "presence_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "quality_no_type_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "relationships_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "required_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "required_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "retention_unsupported": {
+  "odcs-check": "error",
+  "dcc": "fail"
+ },
+ "rowcount_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "rowcount_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "rule_invalid_no_args_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "rule_two_operators_unsupported": {
+  "odcs-check": "error",
+  "dcc": "fail"
+ },
+ "rule_wrong_level_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "server_glob_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "server_s3_unsupported": {
+  "odcs-check": "error",
+  "dcc": "error"
+ },
+ "severity_critical_bad": {
+  "odcs-check": "error",
+  "dcc": "fail"
+ },
+ "severity_error_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "severity_info_bad": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "severity_warning_bad": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "sql_extra_column_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "sql_multi_statement_unsupported": {
+  "odcs-check": "error",
+  "dcc": "fail"
+ },
+ "sql_multirow_bad": {
+  "odcs-check": "fail",
+  "dcc": "pass"
+ },
+ "sql_mustnotbe_nonnumber_bad": {
+  "odcs-check": "fail",
+  "dcc": "pass"
+ },
+ "sql_nonnumber_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "sql_norows_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "sql_placeholder_table_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "sql_property_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "sql_property_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "sql_schema_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "sql_schema_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "text_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "two_schema_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "type_boolean_bad": {
+  "odcs-check": "fail",
+  "dcc": "pass"
+ },
+ "type_boolean_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "type_date_bad": {
+  "odcs-check": "fail",
+  "dcc": "pass"
+ },
+ "type_date_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "type_integer_bad": {
+  "odcs-check": "fail",
+  "dcc": "pass"
+ },
+ "type_integer_double_bad": {
+  "odcs-check": "fail",
+  "dcc": "pass"
+ },
+ "type_integer_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "type_integer_uncastable_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "type_integer_widths_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "type_number_bad": {
+  "odcs-check": "fail",
+  "dcc": "pass"
+ },
+ "type_number_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "type_string_bad": {
+  "odcs-check": "fail",
+  "dcc": "pass"
+ },
+ "type_string_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "type_timestamp_bad": {
+  "odcs-check": "fail",
+  "dcc": "pass"
+ },
+ "type_timestamp_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "type_tz_timestamp_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "typo_unknown_key": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "unique_bad": {
+  "odcs-check": "fail",
+  "dcc": "fail"
+ },
+ "unique_nulls_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "unique_ok": {
+  "odcs-check": "pass",
+  "dcc": "pass"
+ },
+ "unit_pct_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ },
+ "unknown_arguments_unsupported": {
+  "odcs-check": "error",
+  "dcc": "pass"
+ }
+}

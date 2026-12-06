@@ -1,0 +1,23 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-missingvalues-percent-ok
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/missingvalues_percent_ok.parquet
+schema:
+- name: data
+  properties:
+  - name: v
+    logicalType: string
+    quality:
+    - type: library
+      metric: missingValues
+      unit: percent
+      arguments:
+        missingValues:
+        - N/A
+      mustBeLessThan: 30

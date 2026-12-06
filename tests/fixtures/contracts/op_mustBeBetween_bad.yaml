@@ -1,0 +1,21 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-op-mustBeBetween-bad
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/op_mustBeBetween_bad.parquet
+schema:
+- name: data
+  properties:
+  - name: id
+    logicalType: integer
+  quality:
+  - type: library
+    metric: rowCount
+    mustBeBetween:
+    - 5
+    - 10

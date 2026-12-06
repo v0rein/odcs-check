@@ -1,0 +1,19 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-sql-property-ok
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/sql_property_ok.parquet
+schema:
+- name: data
+  properties:
+  - name: v
+    logicalType: integer
+    quality:
+    - type: sql
+      query: SELECT count(*) FROM {object} WHERE {property} < 0
+      mustBe: 0

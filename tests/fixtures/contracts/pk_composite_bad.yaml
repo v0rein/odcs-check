@@ -1,0 +1,21 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-pk-composite-bad
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/pk_composite_bad.parquet
+schema:
+- name: data
+  properties:
+  - name: a
+    logicalType: integer
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: b
+    logicalType: string
+    primaryKey: true
+    primaryKeyPosition: 2

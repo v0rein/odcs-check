@@ -1,0 +1,17 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-physicalname-unsupported
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/physicalname_unsupported.parquet
+schema:
+- name: data
+  properties:
+  - name: renamed
+    logicalType: integer
+    physicalName: id
+    required: true

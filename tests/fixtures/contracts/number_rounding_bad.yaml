@@ -1,0 +1,17 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-number-rounding-bad
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/number_rounding_bad.parquet
+schema:
+- name: data
+  properties:
+  - name: v
+    logicalType: number
+    logicalTypeOptions:
+      exclusiveMinimum: 0

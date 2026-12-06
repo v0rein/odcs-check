@@ -1,0 +1,19 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-op-mustNotBe-ok
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/op_mustNotBe_ok.parquet
+schema:
+- name: data
+  properties:
+  - name: id
+    logicalType: integer
+  quality:
+  - type: library
+    metric: rowCount
+    mustNotBe: 5

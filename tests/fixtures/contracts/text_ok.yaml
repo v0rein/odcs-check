@@ -1,0 +1,18 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-text-ok
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/text_ok.parquet
+schema:
+- name: data
+  properties:
+  - name: id
+    logicalType: integer
+  quality:
+  - type: text
+    description: Every id was issued by the billing system.

@@ -1,0 +1,23 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-type-integer-widths-ok
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/type_integer_widths_ok.parquet
+schema:
+- name: data
+  properties:
+  - name: a
+    logicalType: integer
+  - name: b
+    logicalType: integer
+  - name: c
+    logicalType: integer
+  - name: d
+    logicalType: integer
+  - name: e
+    logicalType: integer

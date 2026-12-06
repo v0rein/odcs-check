@@ -1,0 +1,18 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-exclusive-both-unsupported
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/exclusive_both_unsupported.parquet
+schema:
+- name: data
+  properties:
+  - name: v
+    logicalType: integer
+    logicalTypeOptions:
+      exclusiveMinimum: 0
+      exclusiveMaximum: 6

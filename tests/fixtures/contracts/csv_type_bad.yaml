@@ -1,0 +1,15 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-csv-type-bad
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: csv
+  path: tests/fixtures/build/csv_type_bad.csv
+schema:
+- name: data
+  properties:
+  - name: n
+    logicalType: integer

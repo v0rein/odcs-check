@@ -1,0 +1,19 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-sql-multirow-bad
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/sql_multirow_bad.parquet
+schema:
+- name: data
+  properties:
+  - name: id
+    logicalType: integer
+  quality:
+  - type: sql
+    query: SELECT id FROM {object}
+    mustBe: 1

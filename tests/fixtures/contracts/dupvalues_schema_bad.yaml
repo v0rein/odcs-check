@@ -1,0 +1,25 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-dupvalues-schema-bad
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/dupvalues_schema_bad.parquet
+schema:
+- name: data
+  properties:
+  - name: a
+    logicalType: integer
+  - name: b
+    logicalType: string
+  quality:
+  - type: library
+    metric: duplicateValues
+    arguments:
+      properties:
+      - a
+      - b
+    mustBe: 0

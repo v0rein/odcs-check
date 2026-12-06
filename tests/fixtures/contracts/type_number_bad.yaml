@@ -1,0 +1,15 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-type-number-bad
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/type_number_bad.parquet
+schema:
+- name: data
+  properties:
+  - name: v
+    logicalType: number

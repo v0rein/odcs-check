@@ -1,0 +1,20 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-rule-two-operators-unsupported
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/rule_two_operators_unsupported.parquet
+schema:
+- name: data
+  properties:
+  - name: v
+    logicalType: integer
+    quality:
+    - type: library
+      metric: nullValues
+      mustBeGreaterThan: 5
+      mustBeLessThan: 10

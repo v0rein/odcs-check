@@ -1,0 +1,7 @@
+name: odcs-check
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - python-duckdb
+  - pyyaml

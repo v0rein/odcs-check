@@ -1,0 +1,20 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-freshness-noninteger-unsupported
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/freshness_noninteger_unsupported.parquet
+schema:
+- name: data
+  properties:
+  - name: ts
+    logicalType: timestamp
+slaProperties:
+- property: freshness
+  value: 1.5
+  element: data.ts
+  unit: d

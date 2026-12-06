@@ -1,0 +1,18 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-exclusive-min-and-min-unsupported
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/exclusive_min_and_min_unsupported.parquet
+schema:
+- name: data
+  properties:
+  - name: v
+    logicalType: integer
+    logicalTypeOptions:
+      minimum: 1
+      exclusiveMinimum: 0

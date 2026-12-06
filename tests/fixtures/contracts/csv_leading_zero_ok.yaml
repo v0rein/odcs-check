@@ -1,0 +1,17 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-csv-leading-zero-ok
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: csv
+  path: tests/fixtures/build/csv_leading_zero_ok.csv
+schema:
+- name: data
+  properties:
+  - name: code
+    logicalType: string
+    logicalTypeOptions:
+      pattern: ^[0-9]{4}$

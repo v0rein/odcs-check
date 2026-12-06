@@ -1,0 +1,19 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-rule-wrong-level-unsupported
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/rule_wrong_level_unsupported.parquet
+schema:
+- name: data
+  properties:
+  - name: v
+    logicalType: integer
+    quality:
+    - type: library
+      metric: rowCount
+      mustBe: 4

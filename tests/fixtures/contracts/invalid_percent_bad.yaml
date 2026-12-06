@@ -1,0 +1,24 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-invalid-percent-bad
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/invalid_percent_bad.parquet
+schema:
+- name: data
+  properties:
+  - name: v
+    logicalType: string
+    quality:
+    - type: library
+      metric: invalidValues
+      unit: percent
+      arguments:
+        validValues:
+        - a
+        - b
+      mustBeLessThan: 30

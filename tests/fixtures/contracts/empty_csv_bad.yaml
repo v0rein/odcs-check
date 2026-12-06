@@ -1,0 +1,19 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-empty-csv-bad
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: csv
+  path: tests/fixtures/build/empty_csv_bad.csv
+schema:
+- name: data
+  properties:
+  - name: id
+    logicalType: integer
+  quality:
+  - type: library
+    metric: rowCount
+    mustBeGreaterThan: 0

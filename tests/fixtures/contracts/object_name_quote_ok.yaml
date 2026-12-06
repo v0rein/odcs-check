@@ -1,0 +1,16 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-object-name-quote-ok
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/object_name_quote_ok.parquet
+schema:
+- name: o'x
+  properties:
+  - name: id
+    logicalType: integer
+    required: true

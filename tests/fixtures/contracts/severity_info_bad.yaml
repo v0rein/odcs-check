@@ -1,0 +1,20 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-severity-info-bad
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: tests/fixtures/build/severity_info_bad.parquet
+schema:
+- name: data
+  properties:
+  - name: v
+    logicalType: integer
+    quality:
+    - type: library
+      metric: nullValues
+      mustBe: 0
+      severity: info

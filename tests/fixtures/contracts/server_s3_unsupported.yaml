@@ -1,0 +1,15 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: odcs-check-fixture-server-s3-unsupported
+version: 1.0.0
+status: active
+servers:
+- server: s3
+  type: s3
+  format: parquet
+  location: s3://nope/x.parquet
+schema:
+- name: data
+  properties:
+  - name: id
+    logicalType: integer
