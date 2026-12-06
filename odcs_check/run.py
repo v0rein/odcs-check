@@ -7,7 +7,10 @@ file's OWN column type, and column names match case-sensitively.
 """
 from __future__ import annotations
 
+import os
+import re
 from dataclasses import dataclass
+from decimal import Decimal
 
 import duckdb
 
@@ -35,7 +38,10 @@ OPS = {
     "mustNotBeBetween": lambda v, t: not t[0] <= v <= t[1],  # exact negation: the edges are inside
 }
 
-def compare(value: float, op: str, threshold) -> bool:
+def compare(value, op: str, threshold) -> bool:
+    # datacontract-cli: a NULL or non-number actual value fails every operator, `mustNotBe` and `mustNotBeBetween` included
+    if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
+        return False
     return OPS[op](value, threshold)
 
 _INT = {"TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT",
@@ -64,12 +70,16 @@ def q(name: str) -> str:
 def _first_line(e: Exception) -> str:
     return str(e).splitlines()[0]
 
+# Known gaps, left alone: DuckDB renames Parquet columns that differ only in case (`ID_1`), a false fail (stricter,
+# not looser); the `duckdb>=1.1` floor is untested and the python_enable_replacements try/except skips on older versions.
 def _check_path(path: str) -> None:
     # The loader applies the same rules to a server path; --path / run(path=) bypasses the loader.
     if "://" in path:
         raise DataError(f"remote path {path!r} is not supported (local files only)")
     if any(ch in path for ch in "*?["):
         raise DataError(f"path {path!r} contains a glob character; give one file")
+    if path.endswith(("/", "\\")) or os.path.isdir(path):
+        raise DataError(f"path {path!r} is a directory; give one file")
 
 def _open(c: Contract, path: str | None) -> tuple[duckdb.DuckDBPyConnection, dict[str, str], dict[str, str]]:
     """Read the file, build the cast table, lock the connection.
@@ -114,7 +124,8 @@ def _open(c: Contract, path: str | None) -> tuple[duckdb.DuckDBPyConnection, dic
             row = con.execute(f"SELECT {', '.join(stats)} FROM {RAW}").fetchone()
             for i, p in enumerate(present):
                 non_null, bad_cast = row[2 * i], row[2 * i + 1]
-                base = file_types[p.name].split("(")[0]
+                ft = file_types[p.name]
+                base = "DECIMAL" if re.fullmatch(r"DECIMAL\(\d+,\s*\d+\)", ft) else ft  # `DECIMAL(18,3)[]` is not a DECIMAL
                 if base not in FAMILIES[p.logical_type]:
                     # a CSV column with no values at all is sniffed as VARCHAR: its type is unknowable, not wrong
                     if not (fmt == "csv" and base == "VARCHAR" and non_null == 0):
@@ -125,7 +136,7 @@ def _open(c: Contract, path: str | None) -> tuple[duckdb.DuckDBPyConnection, dic
         con.execute(f"DROP {'VIEW' if fmt == 'parquet' else 'TABLE'} {RAW}")
     except duckdb.Error as e:
         raise DataError(f"cannot read {path}: {_first_line(e)}") from None
-    # A contract's `sql` rule must not read other files or load extensions.
+    # A contract's `sql` rule must not read other files or load extensions (nor write: see _Checker.count).
     try:
         con.execute("SET python_enable_replacements=false")  # no `FROM some_python_variable` either
     except duckdb.Error:
@@ -139,17 +150,26 @@ class _Checker:
         self.con = con
         self.results: list[Result] = []
 
-    def add(self, status, check, column, detail=""):
-        self.results.append(Result(status, check, column, detail))
+    def add(self, status, check, column, detail="", severity="error"):
+        self.results.append(Result(status, check, column, detail, severity))
 
-    def count(self, check, column, sql, params, what):
-        """`sql` returns the number of violations; any engine error is a failure, never a pass."""
+    def count(self, check, column, sql, params, what, severity="error"):
+        """`sql` returns the number of violations; any engine error is a failure, never a pass.
+
+        Runs in a transaction that is always rolled back: a contract `sql` rule such as
+        `WITH x AS (DELETE FROM t RETURNING *) SELECT count(*) FROM x` must not change the table.
+        A missing table (no declared column in the file) is a catalog error, so a failure too.
+        """
         try:
-            n = self.con.execute(sql, params).fetchone()[0]
+            self.con.begin()
+            try:
+                n = self.con.execute(sql, params).fetchone()[0]
+            finally:
+                self.con.rollback()
         except duckdb.Error as e:
-            self.add("failed", check, column, f"query error: {_first_line(e)}")
+            self.add("failed", check, column, f"query error: {_first_line(e)}", severity)
             return
-        self.add("failed", check, column, f"{n} {what}") if n else self.add("passed", check, column)
+        self.add("failed", check, column, f"{n} {what}", severity) if n else self.add("passed", check, column, "", severity)
 
 def _dup_sql(table: str, cols: list[str]) -> str:
     keys = ", ".join(q(x) for x in cols)
@@ -212,4 +232,5 @@ def _primary_key(k: _Checker, c: Contract, table: str, file_types: dict) -> None
     elif names:
         for n in names:
             k.count("primaryKey", n, f"SELECT count(*) FROM {table} WHERE {q(n)} IS NULL", [], "NULL value(s)")
-        k.count("primaryKey", ",".join(names), _dup_sql(table, names), [], "duplicated key(s)")
+        # column=None: a joined name is ambiguous with a real column called `a,b`
+        k.count("primaryKey", None, _dup_sql(table, names), [], f"duplicated key(s) over columns {names}")

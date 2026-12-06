@@ -55,7 +55,7 @@ BROKEN = {
     "csv_type_bad": "n", "enum_bad": "v", "exclusivemaximum_bad": "v", "exclusiveminimum_bad": "v",
     "idents_bad": "kode bps", "integer_int32_overflow_bad": "v", "maximum_bad": "v", "maximum_timestamp_bad": "v",
     "maxlength_bad": "v", "minimum_bad": "v", "minimum_date_bad": "v", "minlength_bad": "v",
-    "number_rounding_bad": "v", "pattern_anchored_bad": "v", "pattern_bad": "v", "pk_composite_bad": "a,b",
+    "number_rounding_bad": "v", "pattern_anchored_bad": "v", "pattern_bad": "v", "pk_composite_bad": None,
     "pk_composite_null_bad": "b", "pk_single_bad": "id", "presence_bad": "name", "required_bad": "id",
     "type_boolean_bad": "v", "type_date_bad": "v", "type_integer_bad": "v", "type_integer_double_bad": "v",
     "type_integer_uncastable_bad": "v", "type_number_bad": "v", "type_string_bad": "v",
@@ -133,7 +133,7 @@ def test_composite_pk():
     ok = run(load(str(CONTRACTS / "pk_composite_ok.yaml")))  # `a` alone repeats
     assert not failed(ok), ok
     dup = failed(run(load(str(CONTRACTS / "pk_composite_bad.yaml"))))
-    assert len(dup) == 1 and "duplicated" in dup[0].detail, dup
+    assert len(dup) == 1 and "duplicated" in dup[0].detail and dup[0].column is None, dup
     null = failed(run(load(str(CONTRACTS / "pk_composite_null_bad.yaml"))))
     assert [(r.column, r.detail) for r in null] == [("b", "1 NULL value(s)")], null
 
@@ -237,6 +237,48 @@ def test_compare():
     assert {e[0] for e in edges} == set(run_mod.OPS) and len(run_mod.OPS) == 8
     for op, t, v, want in edges:
         assert compare(v, op, t) is want, (op, t, v)
+    for op in run_mod.OPS:  # NULL / non-number actual value: every operator fails, none raises
+        t = [0, 10] if "Between" in op else 3
+        for v in (None, "abc", True, [1]):
+            assert compare(v, op, t) is False, (op, t, v)
+
+def test_sql_rule_cannot_mutate():
+    k = run_mod._Checker(None)
+    con, _, _ = run_mod._open(load(str(CONTRACTS / "required_ok.yaml")), None)
+    k.con = con
+    before = con.execute('SELECT count(*) FROM "data"').fetchone()[0]
+    assert before > 0
+    k.count("sql", None, 'WITH x AS (DELETE FROM "data" RETURNING *) SELECT count(*) FROM x', [], "row(s)")
+    assert con.execute('SELECT count(*) FROM "data"').fetchone()[0] == before
+    k.count("sql", None, 'SELECT count(*) FROM no_such_table', [], "row(s)", "warning")  # error, not a raise
+    assert k.results[-1].status == "failed" and k.results[-1].severity == "warning", k.results
+
+def test_path_directory_rejected():
+    d = TMP / "twofiles"
+    d.mkdir(exist_ok=True)
+    for n in ("a.parquet", "b.parquet"):
+        shutil.copy(ROOT / "tests" / "fixtures" / "build" / "required_ok.parquet", d / n)
+    c = load(str(CONTRACTS / "required_ok.yaml"))
+    for path in (str(d), str(d) + "/", str(d) + "\\"):
+        try:
+            run(c, path=path)
+            assert False, path
+        except DataError as e:
+            assert "directory" in str(e), str(e)
+
+def test_array_column_not_number():
+    p = TMP / "arr.parquet"
+    duckdb.connect().execute(f"COPY (SELECT [1.5::DECIMAL(18,3)] AS v) TO '{p.as_posix()}' (FORMAT parquet)")
+    d = base("required_ok")
+    d["schema"][0]["properties"] = [{"name": "v", "logicalType": "number"}]
+    rs = run(load(write(d)), path=str(p))
+    assert any(r.check == "logicalType" and r.status == "failed" for r in rs), rs
+
+def test_no_declared_column_in_file():
+    d = base("required_ok")
+    d["schema"][0]["properties"] = [{"name": "nope", "logicalType": "string"}]
+    rs = run(load(write(d)))  # no cast table exists: must fail, not raise
+    assert [r.detail for r in failed(rs)] == ["column not found"], rs
 
 def test_result_shape():
     r = Result("passed", "required", "id", "")
