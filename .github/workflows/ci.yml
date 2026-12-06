@@ -22,7 +22,7 @@ jobs:
       - run: python tests/test_run.py
       - run: python tests/test_cli.py
 
-  # dcc takes ~3 s per contract (~10 min in all), so this runs once per push, not once per Python version.
+  # dcc takes ~3 s per contract (~3 min for 201 cases with 4 workers), so this runs once per push, not once per Python version.
   parity:
     runs-on: ubuntu-latest
     timeout-minutes: 40
