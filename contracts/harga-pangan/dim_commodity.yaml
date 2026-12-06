@@ -1,0 +1,52 @@
+# harga-pangan dim_commodity.parquet: commodity names and units per tier (README "Schemas").
+apiVersion: v3.1.0
+kind: DataContract
+id: harga-pangan-dim-commodity
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: data/harga-pangan/dim_commodity.parquet
+schema:
+- name: dim_commodity
+  properties:
+  - name: commodity_id
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    logicalTypeOptions:
+      pattern: ^com_[0-9]+$
+  - name: tier
+    logicalType: integer
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    enum:
+    - value: 1
+    - value: 2
+    - value: 3
+    - value: 4
+  - name: name
+    logicalType: string
+    required: true
+    logicalTypeOptions:
+      minLength: 1
+  - name: denomination
+    logicalType: string
+    required: true
+    logicalTypeOptions:
+      minLength: 1
+  - name: category_id
+    logicalType: string
+    required: true
+    logicalTypeOptions:
+      pattern: ^cat_[0-9]+$
+  quality:
+  - type: library
+    metric: rowCount
+    # 21 commodities x 4 tiers = 84 on 2026-12-06 (README: 21 commodities, all with a producer comparison).
+    # Floor, not equality, so a new commodity is not a break.
+    mustBeGreaterThan: 83

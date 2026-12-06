@@ -1,0 +1,112 @@
+# harga-pangan price.parquet: every PIHPS price ever published, current value per key.
+# Invariants from D:\Portofolio\harga-pangan README ("Schemas", "What the numbers mean") and its DQ gate.
+# Type choices (shared with datacontract-cli 1.2.12, which casts Parquet `integer` to 32-bit INTEGER and
+# `number` to DECIMAL(18,3)): TINYINT/INTEGER columns are declared `integer` (price_idr max is 12,000,000,
+# far below 2^31), so the same contract passes in both tools.
+apiVersion: v3.1.0
+kind: DataContract
+id: harga-pangan-price
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: data/harga-pangan/price.parquet
+schema:
+- name: price
+  properties:
+  - name: date
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    logicalTypeOptions:
+      # PIHPS history starts 2018-01-01 (README); an earlier date is a parse error.
+      minimum: '2018-01-01'
+  - name: tier
+    logicalType: integer
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    # 1 Pasar Tradisional, 2 Pasar Modern, 3 Pedagang Besar, 4 Produsen (README).
+    enum:
+    - value: 1
+    - value: 2
+    - value: 3
+    - value: 4
+  - name: commodity_id
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 3
+    logicalTypeOptions:
+      # com_<n>, n = 1..21 today; the pattern stays open-ended so a new commodity is not a break.
+      pattern: ^com_[0-9]+$
+  - name: region_id
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 4
+    logicalTypeOptions:
+      # '0' national | '16' province (BI id, not a BPS code) | '16/Kota Surabaya' city or regency (README).
+      pattern: ^(0|[0-9]+|[0-9]+/.+)$
+  - name: region_level
+    logicalType: integer
+    required: true
+    # 0 national, 1 province, 2 city/regency (README).
+    enum:
+    - value: 0
+    - value: 1
+    - value: 2
+  - name: price_idr
+    logicalType: integer
+    required: true
+    logicalTypeOptions:
+      # The harga-pangan DQ gate fails a run on a non-positive price, so > 0 always holds in published data.
+      exclusiveMinimum: 0
+  - name: withdrawn
+    logicalType: boolean
+    required: true
+  - name: first_seen
+    logicalType: timestamp
+    required: true
+  - name: last_seen
+    logicalType: timestamp
+    required: true
+  quality:
+  - type: library
+    metric: rowCount
+    # Archive held 17,280,858 rows on 2026-12-06 and only grows (withdrawn prices are kept, never deleted).
+    # A drop below 17,000,000 means a truncated or partial publish.
+    mustBeGreaterThan: 17000000
+  - type: sql
+    description: region_level agrees with the shape of region_id
+    query: >-
+      SELECT count(*) FROM {object}
+      WHERE (region_level = 0 AND region_id <> '0')
+         OR (region_level = 1 AND NOT regexp_matches(region_id, '^[0-9]+$'))
+         OR (region_level = 2 AND NOT regexp_matches(region_id, '^[0-9]+/.+'))
+    mustBe: 0
+  - type: sql
+    description: a row is never last seen before it was first seen
+    query: SELECT count(*) FROM {object} WHERE last_seen < first_seen
+    mustBe: 0
+  - type: sql
+    description: plausibility ceiling on price_idr
+    # severity: warning on purpose, this is a FINDING, not a documented invariant. 120 published rows are
+    # above Rp 1,000,000/kg: com_9 tier 4 (producer, Bengkulu, region 7 and 7/Kota Bengkulu) at 12,000,000
+    # from 2021-06-28 to 2021-10-19, then 120,000 from 2021-10-20 (a x100 typo at the source, kept as
+    # published); com_8 tier 4 at 1,200,000 (2021-09-20..10-19); com_21 tier 2 at 1,200,000 (2024-05-28..06-04).
+    # harga-pangan keeps source values untouched ("Nothing is filtered out"), so the rule reports instead of fails.
+    # Flip to an error once the dataset flags or corrects these rows.
+    severity: warning
+    query: SELECT count(*) FROM {object} WHERE price_idr > 1000000
+    mustBe: 0
+slaProperties:
+- property: freshness
+  element: price.date
+  # 4 days = a weekend (Sat+Sun) plus one missed weekday run. PIHPS reports on market working days and the
+  # Actions job runs on weekdays, so the newest `date` is at most ~3 days old in normal operation.
+  value: 4
+  unit: d

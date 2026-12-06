@@ -1,0 +1,52 @@
+# harga-pangan run_log.parquet: one row per pipeline run, including failures (README "Schemas").
+apiVersion: v3.1.0
+kind: DataContract
+id: harga-pangan-run-log
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: data/harga-pangan/run_log.parquet
+schema:
+- name: run_log
+  properties:
+  - name: run_id
+    logicalType: string
+    required: true
+    primaryKey: true
+    logicalTypeOptions:
+      pattern: ^[0-9a-f]{32}$
+  - name: kind
+    logicalType: string
+    required: true
+    # backfill | daily | monthly (README "Three commands").
+    enum:
+    - value: backfill
+    - value: daily
+    - value: monthly
+  - name: started_at
+    logicalType: timestamp
+    required: true
+  - name: fetched_rows
+    logicalType: integer
+    required: true
+    logicalTypeOptions:
+      minimum: 0
+  - name: status
+    logicalType: string
+    required: true
+    # hp/cli.py writes ok, dq_failed, source_failed, error. A failed run is a legitimate row, so failures are allowed.
+    enum:
+    - value: ok
+    - value: dq_failed
+    - value: source_failed
+    - value: error
+  # `stats` (JSON column) is not declared on purpose. odcs-check compares logicalType to the file's own column
+  # type (stricter rule S1) and the subset has no json type, so `string` fails with "file column is JSON, not
+  # string". The data is right; the contract just cannot name the type. Extra file columns are allowed.
+  quality:
+  - type: library
+    metric: rowCount
+    mustBeGreaterThan: 0

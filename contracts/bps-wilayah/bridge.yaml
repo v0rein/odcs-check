@@ -1,0 +1,144 @@
+# bps-wilayah bridge: BPS <-> Kemendagri region-code crosswalk, one file in two formats.
+# Invariants from D:\Portofolio\bps-wilayah README ("Schema", "What the numbers mean") and its 5 run gates.
+# One contract, two servers: `odcs-check test contracts/bps-wilayah/bridge.yaml --server parquet|csv`.
+#
+# Codes are `string` on purpose. For the csv server DuckDB sniffs the code columns as BIGINT and dcc casts back to
+# VARCHAR; that round-trip is lossless here only because no code starts with 0 (smallest prov code is 11).
+# If a code with a leading zero ever appears, the csv server will diverge from parquet: that is the signal.
+apiVersion: v3.1.0
+kind: DataContract
+id: bps-wilayah-bridge
+version: 1.0.0
+status: active
+servers:
+- server: parquet
+  type: local
+  format: parquet
+  path: data/bps-wilayah/bridge.parquet
+- server: csv
+  type: local
+  format: csv
+  path: data/bps-wilayah/bridge.csv
+schema:
+- name: bridge
+  properties:
+  - name: level
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    enum:
+    - value: prov
+    - value: kab
+    - value: kec
+    - value: desa
+  - name: kode_bps
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    logicalTypeOptions:
+      # BPS Wilkerstat code, digits only. Length per level (2/4/7/10) is checked by the sql rule below.
+      pattern: ^[0-9]+$
+  - name: nama_bps
+    logicalType: string
+    required: true
+  - name: kode_kmd
+    logicalType: string
+    # NULL allowed: BPS states no counterpart (526 rows, README). Digits only when present; length per level below.
+    logicalTypeOptions:
+      pattern: ^[0-9]+$
+    quality:
+    - type: library
+      metric: nullValues
+      unit: percent
+      # 526 of 92,767 = 0.57% (515 desa, 11 kec). A cap of 2% allows ~1,850 rows: room for the source to
+      # change, but a normalisation bug that NULLs the column would still trip it.
+      mustBeLessThan: 2
+  - name: nama_kmd
+    logicalType: string
+  - name: parent_bps
+    logicalType: string
+    # NULL for prov only; see the sql rule below.
+    logicalTypeOptions:
+      pattern: ^[0-9]+$
+  - name: periode_bps
+    logicalType: string
+    required: true
+    logicalTypeOptions:
+      pattern: ^[0-9]{4}_[0-9]+$
+  - name: periode_kmd
+    logicalType: string
+    required: true
+    logicalTypeOptions:
+      pattern: ^[0-9]{4}$
+  - name: first_seen
+    logicalType: timestamp
+    required: true
+  - name: last_seen
+    logicalType: timestamp
+    required: true
+  quality:
+  - type: library
+    metric: rowCount
+    # 92,767 rows (period 2025_1 -> 2025). The source is replaced about yearly and the real count can move a
+    # little either way; 90,000 catches a truncated walk (a missing level) without tripping on normal change.
+    mustBeGreaterThan: 90000
+  - type: sql
+    description: all four levels present, each above a floor
+    # Measured 38 / 540 / 7,909 / 84,280. Floors sit a few percent below so a re-walk with a handful fewer
+    # regions passes, while a missing or half-walked level fails. 4 = every level cleared its floor.
+    query: >-
+      SELECT count(*) FROM (
+        SELECT level FROM {object} GROUP BY level
+        HAVING (level = 'prov' AND count(*) >= 34)
+            OR (level = 'kab' AND count(*) >= 500)
+            OR (level = 'kec' AND count(*) >= 7500)
+            OR (level = 'desa' AND count(*) >= 80000))
+    mustBe: 4
+  - type: sql
+    description: kode_bps length per level is 2/4/7/10
+    query: >-
+      SELECT count(*) FROM {object}
+      WHERE length(kode_bps) <> CASE level WHEN 'prov' THEN 2 WHEN 'kab' THEN 4 WHEN 'kec' THEN 7 WHEN 'desa' THEN 10 END
+    mustBe: 0
+  - type: sql
+    description: kode_kmd length per level is 2/4/6/10 when present
+    # kec is 6 digits while kode_bps is 7 (README schema comment: 2/4/6/10).
+    query: >-
+      SELECT count(*) FROM {object}
+      WHERE kode_kmd IS NOT NULL
+        AND length(kode_kmd) <> CASE level WHEN 'prov' THEN 2 WHEN 'kab' THEN 4 WHEN 'kec' THEN 6 WHEN 'desa' THEN 10 END
+    mustBe: 0
+  - type: sql
+    description: kode_kmd and nama_kmd are NULL together
+    query: SELECT count(*) FROM {object} WHERE (kode_kmd IS NULL) <> (nama_kmd IS NULL)
+    mustBe: 0
+  - type: sql
+    description: parent_bps is NULL for prov only
+    query: SELECT count(*) FROM {object} WHERE (parent_bps IS NULL) <> (level = 'prov')
+    mustBe: 0
+  - type: sql
+    description: referential integrity, every parent_bps is a kode_bps one level up
+    # Gate 2 of the bps-wilayah pipeline (referential integrity across levels).
+    query: >-
+      SELECT count(*) FROM {object} c
+      WHERE c.parent_bps IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM {object} p
+          WHERE p.kode_bps = c.parent_bps
+            AND p.level = CASE c.level WHEN 'kab' THEN 'prov' WHEN 'kec' THEN 'kab' WHEN 'desa' THEN 'kec' END)
+    mustBe: 0
+  - type: sql
+    description: one period pair per file
+    query: SELECT count(DISTINCT periode_bps || '/' || periode_kmd) FROM {object}
+    # README: "One period pair: BPS 2025_1 -> Kemendagri 2025". Adding historical pairs changes the PK
+    # (README Scope), so a second pair must be a deliberate contract change.
+    mustBe: 1
+slaProperties:
+- property: freshness
+  element: bridge.last_seen
+  # 400 days: the source (BPS Wilkerstat) changes about yearly and the fetch is a manual local run
+  # (README "Fetching and publishing are split"), so 365 days plus a month of slack.
+  value: 400
+  unit: d

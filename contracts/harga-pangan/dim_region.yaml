@@ -1,0 +1,45 @@
+# harga-pangan dim_region.parquet: region names and levels (README "Schemas").
+# province_id is an INTEGER declared `integer` (values are small).
+apiVersion: v3.1.0
+kind: DataContract
+id: harga-pangan-dim-region
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: data/harga-pangan/dim_region.parquet
+schema:
+- name: dim_region
+  properties:
+  - name: region_id
+    logicalType: string
+    required: true
+    primaryKey: true
+    logicalTypeOptions:
+      pattern: ^(0|[0-9]+|[0-9]+/.+)$
+  - name: region_level
+    logicalType: integer
+    required: true
+    enum:
+    - value: 0
+    - value: 1
+    - value: 2
+  - name: name
+    logicalType: string
+    required: true
+    logicalTypeOptions:
+      minLength: 1
+  - name: province_id
+    logicalType: integer
+    # NULL allowed, only for the national row (region_level 0); see the sql rule below.
+  quality:
+  - type: library
+    metric: rowCount
+    # 1 national + 34 provinces + 170 cities/regencies = 205 on 2026-12-06 (README). Floor so new regions are fine.
+    mustBeGreaterThan: 204
+  - type: sql
+    description: province_id is NULL exactly for the national row
+    query: SELECT count(*) FROM {object} WHERE (province_id IS NULL) <> (region_level = 0)
+    mustBe: 0

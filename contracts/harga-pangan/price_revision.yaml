@@ -1,0 +1,76 @@
+# harga-pangan price_revision.parquet: every value Bank Indonesia later changed or withdrew (README).
+apiVersion: v3.1.0
+kind: DataContract
+id: harga-pangan-price-revision
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: data/harga-pangan/price_revision.parquet
+schema:
+- name: price_revision
+  properties:
+  - name: date
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    logicalTypeOptions:
+      minimum: '2018-01-01'
+  - name: tier
+    logicalType: integer
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    enum:
+    - value: 1
+    - value: 2
+    - value: 3
+    - value: 4
+  - name: commodity_id
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 3
+    logicalTypeOptions:
+      pattern: ^com_[0-9]+$
+  - name: region_id
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 4
+    logicalTypeOptions:
+      pattern: ^(0|[0-9]+|[0-9]+/.+)$
+  - name: old_price
+    logicalType: integer
+    required: true
+    logicalTypeOptions:
+      exclusiveMinimum: 0
+  - name: new_price
+    logicalType: integer
+    required: true
+    logicalTypeOptions:
+      exclusiveMinimum: 0
+  - name: first_seen
+    logicalType: timestamp
+    required: true
+  - name: revised_seen
+    logicalType: timestamp
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 5
+  quality:
+  - type: library
+    metric: rowCount
+    # 408 rows on 2026-12-06. The log is append-only, so the count only grows; below 400 means a truncated publish.
+    mustBeGreaterThan: 399
+  - type: sql
+    description: a logged revision actually changes the price
+    query: SELECT count(*) FROM {object} WHERE old_price = new_price
+    mustBe: 0
+  - type: sql
+    description: a value is revised after it was first seen
+    query: SELECT count(*) FROM {object} WHERE revised_seen < first_seen
+    mustBe: 0

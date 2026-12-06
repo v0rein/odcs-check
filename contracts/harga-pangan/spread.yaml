@@ -1,0 +1,86 @@
+# harga-pangan spread.parquet: retail vs producer per day, commodity and region (README "Schemas").
+# `integer` for the INTEGER columns (max retail 455,000, far below 2^31). retail_over_producer is a DOUBLE
+# declared `number`; datacontract-cli casts it to DECIMAL(18,3), so every rule on it must survive rounding
+# to 3 decimals (smallest real ratio is 0.0103, which rounds to 0.010, still > 0).
+apiVersion: v3.1.0
+kind: DataContract
+id: harga-pangan-spread
+version: 1.0.0
+status: active
+servers:
+- server: local
+  type: local
+  format: parquet
+  path: data/harga-pangan/spread.parquet
+schema:
+- name: spread
+  properties:
+  - name: date
+    logicalType: date
+    required: true
+    logicalTypeOptions:
+      # Producer prices start 2018-03-26, so the spread starts there too (README).
+      minimum: '2018-03-26'
+  - name: commodity_id
+    logicalType: string
+    required: true
+    logicalTypeOptions:
+      pattern: ^com_[0-9]+$
+  - name: region_id
+    logicalType: string
+    required: true
+    logicalTypeOptions:
+      pattern: ^(0|[0-9]+|[0-9]+/.+)$
+  - name: retail
+    logicalType: integer
+    required: true
+    logicalTypeOptions:
+      exclusiveMinimum: 0
+  - name: modern
+    logicalType: integer
+    # NULL allowed: not every commodity/region has a modern-market price that day (631,821 NULLs of 2,049,317).
+    logicalTypeOptions:
+      exclusiveMinimum: 0
+  - name: wholesale
+    logicalType: integer
+    # NULL allowed: 305,423 NULLs of 2,049,317.
+    logicalTypeOptions:
+      exclusiveMinimum: 0
+  - name: producer
+    logicalType: integer
+    required: true
+    logicalTypeOptions:
+      exclusiveMinimum: 0
+  - name: retail_minus_producer
+    logicalType: integer
+    required: true
+    # No sign rule: retail below producer is real in PIHPS (0.6% national, 6.9% province, 8.7% city rows, README).
+  - name: retail_over_producer
+    logicalType: number
+    required: true
+    logicalTypeOptions:
+      exclusiveMinimum: 0
+  quality:
+  - type: library
+    metric: duplicateValues
+    arguments:
+      properties:
+      - date
+      - commodity_id
+      - region_id
+    # Spread is one row per (date, commodity, region) (README, spec section 5).
+    mustBe: 0
+  - type: library
+    metric: rowCount
+    # 2,049,317 rows on 2026-12-06, grows daily. Below 2,000,000 means a truncated publish.
+    mustBeGreaterThan: 2000000
+  - type: sql
+    description: retail_minus_producer is exactly retail - producer
+    query: SELECT count(*) FROM {object} WHERE retail_minus_producer <> retail - producer
+    mustBe: 0
+  - type: sql
+    description: retail_over_producer is retail / producer
+    # Tolerance 0.001, not exact: datacontract-cli casts the DOUBLE to DECIMAL(18,3), which shifts a ratio by
+    # up to 0.0005. Real data matches to 1e-6.
+    query: SELECT count(*) FROM {object} WHERE abs(retail_over_producer - retail * 1.0 / producer) > 0.001
+    mustBe: 0
