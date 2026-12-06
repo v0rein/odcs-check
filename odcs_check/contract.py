@@ -254,6 +254,9 @@ class _Walker:
             if not isinstance(path, str) or not path:
                 self.bad(f"{where}: 'path' is required")
                 ok = False
+            elif "://" in path:
+                self.bad(f"{where}: path {path!r} is a remote URL {SUFFIX}; only local files")
+                ok = False
             elif any(c in path for c in "*?[") or "{model}" in path or path.endswith(("/", "\\")):
                 self.bad(f"{where}: path {path!r} is a glob, directory or template {SUFFIX}")
                 ok = False

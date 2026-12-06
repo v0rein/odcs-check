@@ -1,0 +1,256 @@
+"""Plain assert script: python tests/test_run.py"""
+import json
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+import duckdb
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests" / "fixtures"))
+import make  # noqa: E402
+from odcs_check import run as run_mod  # noqa: E402
+from odcs_check.contract import ContractError, load  # noqa: E402
+from odcs_check.run import DataError, Result, compare, run  # noqa: E402
+
+CONTRACTS = ROOT / "tests" / "fixtures" / "contracts"
+EXPECTED = json.loads((ROOT / "tests" / "fixtures" / "expected.json").read_text(encoding="utf-8"))
+TMP = Path(tempfile.mkdtemp())
+make.build()  # idempotent; paths in the fixture contracts are relative to the repo root
+import os  # noqa: E402
+os.chdir(ROOT)
+
+def base(name="required_ok"):
+    return yaml.safe_load((CONTRACTS / f"{name}.yaml").read_text(encoding="utf-8"))
+
+def write(doc, name="c.yaml"):
+    p = TMP / name
+    p.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+    return str(p)
+
+def failed(results):
+    return [r for r in results if r.status == "failed"]
+
+def has_rules(c):
+    return bool(c.quality or c.freshness or any(p.quality for p in c.properties))
+
+def property_cases():
+    """(case, Contract) for every corpus contract that loads and uses only Task 2 checks."""
+    out = []
+    for case in sorted(EXPECTED):
+        try:
+            c = load(str(CONTRACTS / f"{case}.yaml"))
+        except ContractError:
+            continue
+        if not has_rules(c):
+            out.append((case, c))
+    return out
+
+# the column each *_bad case breaks
+BROKEN = {
+    "column_case_mismatch": "ID", "csv_bad": "id", "csv_empty_is_null_bad": "v", "csv_float_to_integer_bad": "n",
+    "csv_type_bad": "n", "enum_bad": "v", "exclusivemaximum_bad": "v", "exclusiveminimum_bad": "v",
+    "idents_bad": "kode bps", "integer_int32_overflow_bad": "v", "maximum_bad": "v", "maximum_timestamp_bad": "v",
+    "maxlength_bad": "v", "minimum_bad": "v", "minimum_date_bad": "v", "minlength_bad": "v",
+    "number_rounding_bad": "v", "pattern_anchored_bad": "v", "pattern_bad": "v", "pk_composite_bad": "a,b",
+    "pk_composite_null_bad": "b", "pk_single_bad": "id", "presence_bad": "name", "required_bad": "id",
+    "type_boolean_bad": "v", "type_date_bad": "v", "type_integer_bad": "v", "type_integer_double_bad": "v",
+    "type_integer_uncastable_bad": "v", "type_number_bad": "v", "type_string_bad": "v",
+    "type_timestamp_bad": "v", "unique_bad": "id",
+}
+
+def test_each_check_ok_and_bad():
+    cases = property_cases()
+    assert len(cases) >= 60, len(cases)
+    wrong, n_bad = [], 0
+    for case, c in cases:
+        want = EXPECTED[case]["odcs-check"]
+        try:
+            rs = run(c)
+        except DataError:
+            got, rs = "error", []
+        else:
+            got = "fail" if failed(rs) else "pass"
+        if got != want:
+            wrong.append(f"{case}: got {got}, expected {want}")
+        elif got == "fail":
+            n_bad += 1
+            cols = {r.column for r in failed(rs)}
+            if BROKEN.get(case) not in cols:
+                wrong.append(f"{case}: failed columns {cols}, expected {BROKEN.get(case)!r}")
+        if case.endswith("_bad") and case not in BROKEN and want == "fail":
+            wrong.append(f"{case}: no BROKEN entry")
+    assert not wrong, "\n".join(wrong)
+    assert n_bad == len(BROKEN), (n_bad, len(BROKEN))
+    print(f"  corpus: {len(cases)} cases, {n_bad} broken-data cases", file=sys.stderr)
+
+def test_data_layer_errors():  # the two fixtures that load cleanly but cannot be read
+    for case in ("file_missing_bad", "file_garbage_bad"):
+        c = load(str(CONTRACTS / f"{case}.yaml"))
+        try:
+            run(c)
+            assert False, case
+        except DataError as e:
+            assert "cannot read" in str(e), str(e)
+
+def test_missing_column():
+    d = base("required_ok")
+    d["schema"][0]["properties"][0].update(name="nope", unique=True, primaryKey=True)
+    c = load(write(d))
+    rs = run(c)
+    f = failed(rs)
+    assert len(f) == 1 and f[0].detail == "column not found" and f[0].column == "nope", rs
+    assert all(r.column != "nope" or r.status == "failed" for r in rs)
+
+def test_column_names_case_sensitive():
+    rs = run(load(str(CONTRACTS / "column_case_mismatch.yaml")))  # contract ID, file id
+    assert [r.detail for r in failed(rs)] == ["column not found"], rs
+
+def test_type_family_uses_file_type():
+    for case in ("type_integer_bad", "type_integer_uncastable_bad", "type_integer_double_bad", "csv_type_bad"):
+        rs = run(load(str(CONTRACTS / f"{case}.yaml")))
+        assert any(r.check == "logicalType" and r.status == "failed" for r in rs), (case, rs)
+    # a CSV column that holds only empty values is untyped, not mistyped
+    p = TMP / "allnull.csv"
+    p.write_text("id,x\n1,\n2,\n", encoding="utf-8")
+    d = base("csv_ok")
+    d["schema"][0]["properties"] = [{"name": "x", "logicalType": "integer"}]
+    rs = run(load(write(d)), path=str(p))
+    assert not failed(rs), rs
+
+def test_integer_accepts_widths():
+    c = load(str(CONTRACTS / "type_integer_widths_ok.yaml"))  # TINYINT SMALLINT INTEGER BIGINT UBIGINT
+    rs = run(c)
+    assert not failed(rs) and sum(r.check == "logicalType" for r in rs) == 5, rs
+    # Parquet cannot store a 128-bit integer (DuckDB writes HUGEINT as DOUBLE), so no file can carry it;
+    # the family table still lists it for any other source.
+    assert {"TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT"} <= run_mod.FAMILIES["integer"]
+
+def test_composite_pk():
+    ok = run(load(str(CONTRACTS / "pk_composite_ok.yaml")))  # `a` alone repeats
+    assert not failed(ok), ok
+    dup = failed(run(load(str(CONTRACTS / "pk_composite_bad.yaml"))))
+    assert len(dup) == 1 and "duplicated" in dup[0].detail, dup
+    null = failed(run(load(str(CONTRACTS / "pk_composite_null_bad.yaml"))))
+    assert [(r.column, r.detail) for r in null] == [("b", "1 NULL value(s)")], null
+
+def test_identifiers_quoted():
+    c = load(str(CONTRACTS / "idents_ok.yaml"))  # object `order`, columns `kode bps` and `o'brien`
+    assert c.object_name == "order"
+    rs = run(c)
+    assert not failed(rs) and any(r.check == "unique" and r.column == "kode bps" for r in rs), rs
+    d = base("idents_ok")  # the checks must really execute against those names
+    d["schema"][0]["properties"][0]["logicalTypeOptions"] = {"maxLength": 1, "pattern": "^[a-z]$"}
+    d["schema"][0]["properties"][0]["enum"] = [{"value": "a"}, {"value": "b"}]
+    assert not failed(run(load(write(d))))
+
+def test_path_parameterised():
+    c = load(str(CONTRACTS / "path_quote_ok.yaml"))  # directory `it's a dir`
+    assert not failed(run(c))
+    spaced = load(str(CONTRACTS / "path_space_ok.yaml"))
+    assert not failed(run(spaced))
+    assert not failed(run(spaced, path=c.server.path))
+    assert not failed(run(c, path=spaced.server.path))
+
+def test_pattern_semantics():
+    unanchored = run(load(str(CONTRACTS / "pattern_unanchored_ok.yaml")))  # [0-9]{4} on "12345": a search
+    assert not failed(unanchored), unanchored
+    anchored = failed(run(load(str(CONTRACTS / "pattern_anchored_bad.yaml"))))  # ^[0-9]{4}$
+    assert [r.column for r in anchored] == ["v"], anchored
+
+def test_csv_strings_stay_raw_and_bom_ok():
+    assert not failed(run(load(str(CONTRACTS / "csv_leading_zero_ok.yaml"))))  # 0012 stays 0012
+    p = TMP / "bom.csv"
+    p.write_bytes(b"\xef\xbb\xbfid,name\n1,a\n2,b\n")
+    assert not failed(run(load(str(CONTRACTS / "csv_ok.yaml")), path=str(p)))
+
+def test_missing_file():
+    for path in (str(TMP / "nope.parquet"), str(TMP / "nope.csv")):
+        d = base("required_ok")
+        if path.endswith("csv"):
+            d["servers"][0]["format"] = "csv"
+        try:
+            run(load(write(d)), path=path)
+            assert False, path
+        except DataError as e:
+            assert "cannot read" in str(e)
+    d = base("required_ok")
+    d["servers"][0]["path"] = str(TMP / "nope.parquet")
+    try:
+        run(load(write(d)))
+        assert False
+    except DataError:
+        pass
+
+def test_remote_path_rejected():
+    for url in ("https://example.com/x.parquet", "s3://bucket/x.parquet", "http://localhost/x.csv"):
+        d = base("required_ok")
+        d["servers"][0]["path"] = url
+        try:
+            load(write(d))
+            assert False, f"loader accepted {url}"
+        except ContractError as e:
+            assert "://" in "\n".join(e.problems) or "remote" in "\n".join(e.problems), e.problems
+        try:  # --path / run(path=) skips the loader
+            run(load(str(CONTRACTS / "required_ok.yaml")), path=url)
+            assert False, f"run accepted {url}"
+        except DataError as e:
+            assert "remote" in str(e)
+
+def test_session_utc_and_locked():
+    seen = []
+    real = duckdb.connect
+    run_mod.duckdb.connect = lambda *a, **k: seen.append(real(*a, **k)) or seen[-1]
+    try:
+        run(load(str(CONTRACTS / "required_ok.yaml")))
+    finally:
+        run_mod.duckdb.connect = real
+    con = seen[0]
+    assert con.execute("SELECT current_setting('TimeZone')").fetchone()[0] == "UTC"
+    # a contract's sql rule must not read other files, nor undo the lock
+    for sql in ("SELECT * FROM read_csv('tests/fixtures/build/csv_ok.csv')",
+                "SELECT * FROM read_text('LICENSE')", "SET enable_external_access=true",
+                "COPY (SELECT 1) TO 'x.csv'", "SET TimeZone='Asia/Jakarta'"):
+        try:
+            con.execute(sql)
+            assert False, f"allowed: {sql}"
+        except duckdb.Error:
+            pass
+    assert con.execute('SELECT count(*) FROM "data"').fetchone()[0] == 4  # the cast table still reads
+
+def test_compare():
+    edges = [  # (op, threshold, value, expected)
+        ("mustBe", 3, 3, True), ("mustBe", 3, 3.5, False),
+        ("mustNotBe", 3, 3, False), ("mustNotBe", 3, 4, True),
+        ("mustBeGreaterThan", 3, 3, False), ("mustBeGreaterThan", 3, 3.1, True),
+        ("mustBeGreaterOrEqualTo", 3, 3, True), ("mustBeGreaterOrEqualTo", 3, 2.9, False),
+        ("mustBeLessThan", 3, 3, False), ("mustBeLessThan", 3, 2.9, True),
+        ("mustBeLessOrEqualTo", 3, 3, True), ("mustBeLessOrEqualTo", 3, 3.1, False),
+        ("mustBeBetween", [0, 100], 0, True), ("mustBeBetween", [0, 100], 100, True),
+        ("mustBeBetween", [0, 100], -0.1, False), ("mustBeBetween", [0, 100], 100.1, False),
+        ("mustNotBeBetween", [0, 100], 0, False), ("mustNotBeBetween", [0, 100], 100, False),
+        ("mustNotBeBetween", [0, 100], -1, True), ("mustNotBeBetween", [0, 100], 101, True),
+    ]
+    assert {e[0] for e in edges} == set(run_mod.OPS) and len(run_mod.OPS) == 8
+    for op, t, v, want in edges:
+        assert compare(v, op, t) is want, (op, t, v)
+
+def test_result_shape():
+    r = Result("passed", "required", "id", "")
+    assert r.severity == "error"
+    assert {x.status for x in run(load(str(CONTRACTS / "required_ok.yaml")))} == {"passed"}
+
+if __name__ == "__main__":
+    tests = [f for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
+    failed_n = 0
+    for t in tests:
+        try:
+            t()
+        except Exception as e:  # noqa: BLE001
+            failed_n += 1
+            print(f"FAIL {t.__name__}: {type(e).__name__}: {e}")
+    print(f"{len(tests) - failed_n}/{len(tests)} passed")
+    sys.exit(1 if failed_n else 0)
