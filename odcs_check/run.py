@@ -236,7 +236,7 @@ def _primary_key(k: _Checker, c: Contract, table: str, file_types: dict) -> None
     names = [m.name for m in members]
     if len(names) == 1:
         n = names[0]
-        try:
+        try:  # only tool-generated SQL may bypass query(); contract-supplied SQL must always go through it
             nulls = k.con.execute(f"SELECT count(*) FROM {table} WHERE {q(n)} IS NULL").fetchone()[0]
             dups = k.con.execute(_dup_sql(table, [n])).fetchone()[0]
         except duckdb.Error as e:
@@ -252,9 +252,10 @@ def _primary_key(k: _Checker, c: Contract, table: str, file_types: dict) -> None
 
 # --- quality rules and freshness ----------------------------------------------------------------
 
-def _verdict(k: _Checker, r: Rule, ok: bool, detail: str) -> None:
-    # a broken rule with severity warning is reported as a warning, which does not fail the run
-    k.add("passed" if ok else ("warning" if r.severity == "warning" else "failed"),
+def _verdict(k: _Checker, r: Rule, ok: bool, detail: str, engine_error: bool = False) -> None:
+    # severity warning downgrades a threshold miss only; an engine error is `failed` whatever the severity (as dcc)
+    soft = r.severity == "warning" and not engine_error
+    k.add("passed" if ok else ("warning" if soft else "failed"),
           r.metric or r.kind, r.property, "" if ok else detail, r.severity)
 
 def _sql_value(k: _Checker, r: Rule, table: str):
@@ -285,6 +286,8 @@ def _metric_value(k: _Checker, r: Rule, table: str, ptype: str | None):
     if m == "nullValues":
         pred = f"{col} IS NULL"
     else:
+        # ponytail: invalidValues `pattern` on a non-string column, or mixed-type validValues, raises a query error
+        # (a false fail, stricter than dcc). Cast the column to VARCHAR / coerce the list if it ever bites.
         key = "missingValues" if m == "missingValues" else "validValues"
         vals = r.args.get(key)
         inlist = None
@@ -292,7 +295,7 @@ def _metric_value(k: _Checker, r: Rule, table: str, ptype: str | None):
             vals = [str(v) for v in vals] if ptype == "string" else vals
             inlist = f"{col} IN ({', '.join('?' * len(vals))})"
         if m == "missingValues":
-            pred, params = f"{col} IS NULL OR {inlist}", vals
+            pred, params = (f"{col} IS NULL OR {inlist}", vals) if inlist else (f"{col} IS NULL", [])
         else:  # invalid = a non-NULL value that fails validValues and/or pattern (both given: must pass both)
             ok = [x for x in (inlist, "regexp_matches(" + col + ", ?)" if "pattern" in r.args else None) if x]
             params = (vals or []) + ([r.args["pattern"]] if "pattern" in r.args else [])
@@ -309,7 +312,7 @@ def _rule(k: _Checker, r: Rule, table: str, file_types: dict, p: Property | None
     names = [r.property] if r.property else r.args.get("properties", [])
     missing = [n for n in names if n not in file_types]  # exact match: DuckDB would resolve `ID` to `id`
     if missing:
-        _verdict(k, r, False, f"column not found: {', '.join(missing)}")
+        _verdict(k, r, False, f"column not found: {', '.join(missing)}", engine_error=True)
         return
     try:
         if r.kind == "sql":
@@ -317,7 +320,7 @@ def _rule(k: _Checker, r: Rule, table: str, file_types: dict, p: Property | None
         else:
             value, why = _metric_value(k, r, table, p.logical_type if p else None), None
     except duckdb.Error as e:
-        _verdict(k, r, False, f"query error: {_first_line(e)}")
+        _verdict(k, r, False, f"query error: {_first_line(e)}", engine_error=True)
         return
     if why:
         _verdict(k, r, False, why)
@@ -325,20 +328,27 @@ def _rule(k: _Checker, r: Rule, table: str, file_types: dict, p: Property | None
     shown = f"{value}%" if r.unit == "percent" else f"{value}"
     _verdict(k, r, compare(value, r.op, r.threshold), f"got {shown}, expected {r.op} {r.threshold}")
 
+def _now() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)  # naive UTC, same basis as `newest`
+
 def _freshness(k: _Checker, f: Freshness, table: str, file_types: dict) -> None:
     if f.column not in file_types:
         k.add("failed", "freshness", f.column, "column not found")
         return
     try:
         # session TimeZone is UTC: a naive TIMESTAMP, a DATE (midnight) and a TIMESTAMPTZ all land on UTC wall clock
-        newest = k.query(f"SELECT max(CAST({q(f.column)} AS TIMESTAMP)) FROM {table}", [])[0][0][0]
+        # via TIMESTAMPTZ so a string with a UTC offset is converted, not stripped (TIMESTAMP columns are unchanged)
+        newest = k.query(f"SELECT max(CAST(CAST({q(f.column)} AS TIMESTAMPTZ) AS TIMESTAMP)) FROM {table}", [])[0][0][0]
     except (duckdb.Error, OverflowError, ValueError) as e:
         k.add("failed", "freshness", f.column, f"query error: {_first_line(e)}")
         return
     if newest is None:
         k.add("failed", "freshness", f.column, "no non-null value")
         return
-    now = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)  # naive UTC, same basis as `newest`
+    if not isinstance(newest, dt.datetime):  # e.g. year 294000 comes back from DuckDB as a str
+        k.add("failed", "freshness", f.column, f"newest value {newest!r} is not a representable timestamp")
+        return
+    now = _now()
     if now - newest < f.max_age:  # strict; a future value gives a negative age and passes
         k.add("passed", "freshness", f.column)
     else:

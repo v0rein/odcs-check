@@ -1,4 +1,5 @@
 """Plain assert script: python tests/test_run.py"""
+import datetime as dt
 import json
 import shutil
 import sys
@@ -384,6 +385,12 @@ def test_sql_rule():
     assert run(load(str(CONTRACTS / "idents_ok.yaml"))) and verdict("sql_property_ok") == "pass"
     assert verdict("sql_multirow_bad") == "fail" and verdict("sql_mustnotbe_nonnumber_bad") == "fail"
 
+def test_missing_values_without_list():
+    rule = {"type": "library", "metric": "missingValues", "mustBe": 1}
+    assert _one(run(_rules_contract([1, None], [rule])), "missingValues").status == "passed"
+    assert _one(run(_rules_contract([1, 2], [rule])), "missingValues").status == "failed"  # got 0, a miss, not an error
+    assert "query error" not in _one(run(_rules_contract([1, 2], [rule])), "missingValues").detail
+
 def test_text_rule():
     rs = run(_rules_contract([1], [{"type": "text", "description": "looks plausible"}]))
     r = _one(rs, "text")
@@ -398,6 +405,14 @@ def test_severity_warning():
     assert _one(run(_rules_contract([1, 2], [rule])), "nullValues").status == "passed"
     sql = {"type": "sql", "query": "SELECT 'x'", "mustBe": 0, "severity": "warning"}  # even a malformed result
     assert _one(run(_rules_contract([1], [sql])), "sql").status == "warning"
+    # an engine error is never downgraded: only a computed threshold miss follows severity (dcc: _evaluate only)
+    bad = {"type": "sql", "query": "SELECT count(*) FROM nope", "mustBe": 1, "severity": "warning"}
+    r = _one(run(_rules_contract([1], [bad])), "sql")
+    assert r.status == "failed" and r.detail.startswith("query error"), r
+    gone = {"type": "library", "metric": "nullValues", "mustBe": 0, "severity": "warning"}
+    d = base("required_ok")
+    d["schema"][0]["properties"] = [{"name": "nope", "logicalType": "integer", "quality": [gone]}]
+    assert _one(run(load(write(d))), "nullValues").status == "failed"
     assert verdict("severity_warning_bad") == "pass" and verdict("severity_error_bad") == "fail"
 
 def test_rule_on_missing_column():
@@ -418,6 +433,36 @@ def _fresh(values, value=2, unit="d", lt="timestamp"):
     d["schema"][0]["properties"] = [{"name": "ts", "logicalType": lt}]
     d["slaProperties"] = [{"property": "freshness", "value": value, "unit": unit, "element": "data.ts"}]
     return _one(run(load(write(d))), "freshness")
+
+def _fresh_string(text, max_min):
+    f = TMP / f"fresh_str_{abs(hash(text))}.csv"
+    f.write_text("ts" + chr(10) + text + chr(10), encoding="utf-8")
+    d = base("required_ok")
+    d["servers"][0].update(format="csv", path=str(f))
+    d["schema"][0]["properties"] = [{"name": "ts", "logicalType": "string"}]
+    d["slaProperties"] = [{"property": "freshness", "value": max_min, "unit": "min", "element": "data.ts"}]
+    return _one(run(load(write(d))), "freshness")
+
+def test_freshness_string_offset():
+    # now+2h written at +07 is really now-5h: the offset must count, not be dropped
+    t = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None, microsecond=0) + dt.timedelta(hours=2)
+    r = _fresh_string(t.strftime("%Y-%m-%d %H:%M:%S") + "+07", 60)
+    assert r.status == "failed", r
+    t = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None, microsecond=0) - dt.timedelta(minutes=5)
+    assert _fresh_string(t.strftime("%Y-%m-%d %H:%M:%S") + "+00", 60).status == "passed"
+
+def test_freshness_exact_limit():
+    fixed = dt.datetime(2026, 1, 1, 12, 0, 0)
+    old, run_mod._now = run_mod._now, lambda: fixed
+    try:
+        assert _fresh(["TIMESTAMP '2026-01-01 10:00:00'"], 2, "h").status == "failed"  # age == limit
+        assert _fresh(["TIMESTAMP '2026-01-01 10:00:00.000001'"], 2, "h").status == "passed"  # 1 microsecond under
+    finally:
+        run_mod._now = old
+
+def test_freshness_unrepresentable_timestamp():
+    r = _fresh(["TIMESTAMP '294000-01-01'"])
+    assert r.status == "failed" and r.detail, r  # DuckDB hands back a str, not a datetime
 
 NOW = "(now() AT TIME ZONE 'UTC')"
 
