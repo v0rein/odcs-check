@@ -285,6 +285,160 @@ def test_result_shape():
     assert r.severity == "error"
     assert {x.status for x in run(load(str(CONTRACTS / "required_ok.yaml")))} == {"passed"}
 
+# --- quality rules and freshness (Task 3) -----------------------------------------------------
+
+def verdict(case):
+    try:
+        rs = run(load(str(CONTRACTS / f"{case}.yaml")))
+    except DataError:
+        return "error"
+    return "fail" if failed(rs) else "pass"
+
+def test_full_corpus():
+    """Every corpus contract that loads agrees with expected.json['odcs-check']; freshness cases are time-relative."""
+    wrong, ran = [], 0
+    for case in sorted(EXPECTED):
+        try:
+            c = load(str(CONTRACTS / f"{case}.yaml"))
+        except ContractError:
+            continue
+        ran += 1
+        got = verdict(case)
+        if got != EXPECTED[case]["odcs-check"]:
+            wrong.append(f"{case}: got {got}, expected {EXPECTED[case]['odcs-check']}")
+    assert not wrong, "\n".join(wrong)
+    print(f"  full corpus: {ran} loadable cases, 0 mismatches", file=sys.stderr)
+
+def test_library_metrics():
+    for case in ("nullvalues", "missingvalues", "invalid_validvalues", "invalid_pattern", "dupvalues_prop",
+                 "dupvalues_schema", "rowcount"):
+        assert verdict(case + "_ok") == "pass", case
+        assert verdict(case + "_bad") == "fail", case
+    assert verdict("invalid_validvalues_and_pattern_bad") == "fail"
+    assert verdict("dupcount_groups_ok") == "pass" and verdict("dupcount_groups_bad") == "fail"  # 1,1,1,2 is 1 key
+    assert verdict("dupvalues_null_keys_ok") == "pass"
+    for op in run_mod.OPS:
+        for suffix in ("_ok", "_bad"):
+            if (CONTRACTS / f"op_{op}{suffix}.yaml").exists():
+                assert verdict(f"op_{op}{suffix}") == ("pass" if suffix == "_ok" else "fail"), op
+
+def _rules_contract(values, rules, schema_rules=(), lt="integer", fmt="parquet"):
+    """Contract over a fresh file holding column `v` = values, with property rules and schema rules."""
+    ext = "parquet" if fmt == "parquet" else "csv"
+    f = TMP / f"rules_{abs(hash(repr((values, lt, fmt))))}.{ext}"
+    typ = {"integer": "BIGINT", "string": "VARCHAR", "number": "DOUBLE"}[lt]
+    lits = ", ".join("(NULL)" if v is None else f"({v!r})" for v in values)
+    sel = f"SELECT CAST(x AS {typ}) AS v FROM (VALUES {lits}) t(x)" if values else f"SELECT CAST(NULL AS {typ}) AS v WHERE false"
+    duckdb.connect().execute(f"COPY ({sel}) TO '{f.as_posix()}' (FORMAT {fmt}{', HEADER true' if fmt == 'csv' else ''})")
+    d = base("required_ok")
+    d["servers"][0].update(format=fmt, path=str(f))
+    d["schema"][0]["properties"] = [{"name": "v", "logicalType": lt, "quality": list(rules)}]
+    if schema_rules:
+        d["schema"][0]["quality"] = list(schema_rules)
+    return load(write(d))
+
+def _one(rs, check):
+    (r,) = [r for r in rs if r.check == check]
+    return r
+
+def test_percent_unit():
+    # 1 NULL in 4 rows: 25.0 percent (denominator: all rows, NULL included)
+    rule = {"type": "library", "metric": "nullValues", "unit": "percent"}
+    for op, t, want in (("mustBe", 25, "passed"), ("mustBeLessThan", 25, "failed"), ("mustBeLessOrEqualTo", 25.0, "passed")):
+        rs = run(_rules_contract([1, 2, 3, None], [{**rule, op: t}]))
+        assert _one(rs, "nullValues").status == want, (op, rs)
+    r = _one(run(_rules_contract([1, 2, 3, None], [{**rule, "mustBe": 24}])), "nullValues")
+    assert "25.0%" in r.detail, r
+    # invalid percent: 1 invalid of 4 rows including one NULL = 25
+    inv = {"type": "library", "metric": "invalidValues", "unit": "percent", "arguments": {"validValues": [1, 2]}, "mustBe": 25}
+    assert _one(run(_rules_contract([1, 2, 9, None], [inv])), "invalidValues").status == "passed"
+
+def test_empty_inputs():
+    pct = {"type": "library", "metric": "nullValues", "unit": "percent", "mustBe": 0}
+    for fmt in ("parquet", "csv"):
+        c = _rules_contract([], [pct], [{"type": "library", "metric": "rowCount", "mustBe": 0}], fmt=fmt)
+        rs = run(c)
+        assert not failed(rs), (fmt, rs)
+        c = _rules_contract([], [pct], [{"type": "library", "metric": "rowCount", "mustBeGreaterThan": 0}], fmt=fmt)
+        assert [r.check for r in failed(run(c))] == ["rowCount"], fmt
+    assert verdict("empty_parquet_ok") == verdict("empty_csv_ok") == "pass"
+    assert verdict("empty_parquet_bad") == verdict("empty_csv_bad") == "fail"
+
+def test_sql_rule():
+    ok = {"type": "sql", "query": "SELECT count(*) FROM {object} WHERE {property} < 0", "mustBe": 0}
+    assert _one(run(_rules_contract([1, 2], [ok])), "sql").status == "passed"
+    assert _one(run(_rules_contract([1, -2], [ok])), "sql").status == "failed"
+    for query, reason in (("SELECT v FROM {object} WHERE false", "no rows"),
+                          ("SELECT v FROM {object}", "more than one row"),
+                          ("SELECT 'abc'", "not a number"), ("SELECT NULL", "not a number"),
+                          ("SELECT 1, 2", "2 columns"), ("SELECT count(*) FROM nope", "query error")):
+        for op, t in (("mustBe", 0), ("mustNotBe", 5), ("mustBeGreaterThan", -1)):
+            r = _one(run(_rules_contract([1, 2], [{"type": "sql", "query": query, op: t}])), "sql")
+            assert r.status == "failed" and reason in r.detail, (query, op, r)
+    # schema-level rule, identifiers quoted, rule cannot tamper with the data
+    schema = {"type": "sql", "query": 'SELECT count(*) FROM {object}', "mustBe": 2}
+    assert not failed(run(_rules_contract([1, 2], [], [schema])))
+    evil = {"type": "sql", "query": "WITH x AS (DELETE FROM {object} RETURNING *) SELECT count(*) FROM x", "mustBe": 2}
+    rs = run(_rules_contract([1, 2], [], [evil, {"type": "library", "metric": "rowCount", "mustBe": 2}]))
+    assert not failed(rs), rs  # the DELETE ran, was rolled back: rowCount still sees both rows
+    assert run(load(str(CONTRACTS / "idents_ok.yaml"))) and verdict("sql_property_ok") == "pass"
+    assert verdict("sql_multirow_bad") == "fail" and verdict("sql_mustnotbe_nonnumber_bad") == "fail"
+
+def test_text_rule():
+    rs = run(_rules_contract([1], [{"type": "text", "description": "looks plausible"}]))
+    r = _one(rs, "text")
+    assert (r.status, r.detail) == ("not checked", "text rule"), r
+    assert not failed(rs)
+
+def test_severity_warning():
+    rule = {"type": "library", "metric": "nullValues", "mustBe": 0, "severity": "warning"}
+    r = _one(run(_rules_contract([1, None], [rule])), "nullValues")
+    assert r.status == "warning" and r.severity == "warning", r
+    assert not failed(run(_rules_contract([1, None], [rule])))
+    assert _one(run(_rules_contract([1, 2], [rule])), "nullValues").status == "passed"
+    sql = {"type": "sql", "query": "SELECT 'x'", "mustBe": 0, "severity": "warning"}  # even a malformed result
+    assert _one(run(_rules_contract([1], [sql])), "sql").status == "warning"
+    assert verdict("severity_warning_bad") == "pass" and verdict("severity_error_bad") == "fail"
+
+def test_rule_on_missing_column():
+    d = base("required_ok")
+    d["schema"][0]["properties"] = [{"name": "nope", "logicalType": "integer", "quality": [
+        {"type": "library", "metric": "nullValues", "mustBe": 0}]}]
+    rs = run(load(write(d)))
+    assert {r.detail for r in failed(rs)} == {"column not found", "column not found: nope"}, rs
+
+def _fresh(values, value=2, unit="d", lt="timestamp"):
+    f = TMP / f"fresh_{abs(hash(repr((values, lt))))}.parquet"
+    typ = {"timestamp": "TIMESTAMP", "date": "DATE"}[lt]
+    lits = ", ".join("(NULL)" if v is None else f"({v})" for v in values)
+    duckdb.connect().execute(
+        f"COPY (SELECT CAST(x AS {typ}) AS ts FROM (VALUES {lits}) t(x)) TO '{f.as_posix()}' (FORMAT parquet)")
+    d = base("required_ok")
+    d["servers"][0]["path"] = str(f)
+    d["schema"][0]["properties"] = [{"name": "ts", "logicalType": lt}]
+    d["slaProperties"] = [{"property": "freshness", "value": value, "unit": unit, "element": "data.ts"}]
+    return _one(run(load(write(d))), "freshness")
+
+NOW = "(now() AT TIME ZONE 'UTC')"
+
+def test_freshness():
+    assert _fresh([f"{NOW} - INTERVAL 1 DAY"]).status == "passed"
+    r = _fresh([f"{NOW} - INTERVAL 3 DAY", f"{NOW} - INTERVAL 5 DAY"])
+    assert r.status == "failed" and "newest value" in r.detail and "limit 2 days" in r.detail, r
+    assert "UTC" in r.detail
+    assert _fresh([None, None]).detail == "no non-null value"
+    assert _fresh([None, None]).status == "failed"
+    assert _fresh([f"{NOW} + INTERVAL 1 DAY", f"{NOW} - INTERVAL 9 DAY"]).status == "passed"  # future passes
+    assert _fresh([f"CAST({NOW} AS DATE)"], lt="date").status == "passed"
+    assert _fresh([f"CAST({NOW} AS DATE) - 10"], lt="date").status == "failed"
+    # units and the strict boundary
+    assert _fresh([f"{NOW} - INTERVAL 30 MINUTE"], 90, "min").status == "passed"
+    assert _fresh([f"{NOW} - INTERVAL 30 MINUTE"], 10, "minutes").status == "failed"
+    assert _fresh([f"{NOW} - INTERVAL 1 HOUR"], 2, "hours").status == "passed"
+    assert _fresh([f"{NOW} - INTERVAL 3 HOUR"], 2, "h").status == "failed"
+    assert _fresh([f"{NOW} - INTERVAL 2 HOUR"], 2, "hr").status == "failed"  # age == limit is not "less than"
+    assert _fresh([f"{NOW} - INTERVAL 1 HOUR"], 1, "day").status == "passed"
+
 if __name__ == "__main__":
     tests = [f for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     failed_n = 0
