@@ -7,8 +7,11 @@ Subset rules: docs/specs/2026-12-03-odcs-check-design.md, evidence: docs/spike-d
 from __future__ import annotations
 
 import datetime as dt
+import math
 import re
+from collections import Counter
 from dataclasses import dataclass
+from itertools import count
 from typing import Any
 
 import duckdb
@@ -141,19 +144,29 @@ PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 _con = None
 
 
-def _regex_error(pattern: str) -> str | None:
+def _engine_error(sql: str, param: str) -> str | None:
+    """Run a probe on the module's DuckDB connection; the engine's message, or None if it accepts `param`."""
     global _con
     if _con is None:
         _con = duckdb.connect()
     try:
-        _con.execute("SELECT regexp_matches('', ?)", [pattern])
+        _con.execute(sql, [param])
     except duckdb.Error as e:
         return str(e).splitlines()[0]
     return None
 
+def _regex_error(pattern: str) -> str | None:
+    return _engine_error("SELECT regexp_matches('', ?)", pattern)
+
+def _temporal_error(kind: str, v: str) -> str | None:  # kind: "DATE" | "TIMESTAMP"
+    return _engine_error(f"SELECT CAST(? AS {kind})", v)
+
 
 class _Loader(yaml.SafeLoader):
-    """safe_load that rejects duplicate mapping keys (the last one would silently win)."""
+    """safe_load that rejects duplicate mapping keys (the last one would silently win).
+
+    ponytail: YAML merge keys (`<<`) are not supported; they end up reported as an odd unknown/unhashable key.
+    """
 
 
 def _mapping(loader, node, deep=False):
@@ -170,37 +183,22 @@ _Loader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _mapping
 
 
 def _num(v) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
+    """finite int/float (not bool); `.nan` and `.inf` are not thresholds."""
+    return _int(v) or (isinstance(v, float) and math.isfinite(v))
+
+def _scalar(v) -> bool:
+    return isinstance(v, str) or _num(v)
 
 
 def _int(v) -> bool:
     return isinstance(v, int) and not isinstance(v, bool)
 
 
-def _norm_temporal(v, where, key, problems):
-    """date/timestamp bound -> ISO string, or a problem."""
-    if isinstance(v, dt.datetime):
-        return v.isoformat()
-    if isinstance(v, dt.date):
-        return v.isoformat()
-    if isinstance(v, str):
-        try:
-            s = v[:-1] + "+00:00" if v.endswith("Z") else v
-            try:
-                dt.date.fromisoformat(s)
-            except ValueError:
-                dt.datetime.fromisoformat(s)
-            return v
-        except ValueError:
-            pass
-    problems.append(f"{where}: logicalTypeOptions.{key} {v!r} is not an ISO date or timestamp")
-    return None
-
-
 class _Walker:
     def __init__(self):
         self.problems: list[str] = []
         self.rule_ids: set[str] = set()
+        self.pk_used: set[int] = set()  # primaryKeyPosition values taken (explicit ones are added up front)
 
     def bad(self, msg: str):
         self.problems.append(msg)
@@ -297,9 +295,14 @@ class _Walker:
                 else:
                     out[k] = v
             elif lt in ("date", "timestamp"):
-                n = _norm_temporal(v, where, k, self.problems)
-                if n is not None:
-                    out[k] = n
+                if isinstance(v, dt.date):  # unquoted YAML date/timestamp (datetime is a date)
+                    v = v.isoformat()
+                kind = lt.upper()
+                err = _temporal_error(kind, v) if isinstance(v, str) else f"must be an ISO {lt} string"
+                if err:
+                    self.bad(f"{where}: logicalTypeOptions.{k} {v!r} is not a valid {lt}: {err}")
+                else:
+                    out[k] = v
             elif _num(v):
                 out[k] = v
             else:
@@ -351,7 +354,7 @@ class _Walker:
         if "logicalType" not in p or lt is None:
             self.bad(f"{where}: logicalType is required")
             lt = None
-        elif lt not in LOGICAL_TYPES:
+        elif not isinstance(lt, str) or lt not in LOGICAL_TYPES:
             self.bad(f"{where}: logicalType {lt!r} {SUFFIX}; supported: {', '.join(sorted(LOGICAL_TYPES))}")
             lt = None
         flags = {}
@@ -365,10 +368,15 @@ class _Walker:
         pk_position = None
         if pos is not None and not _int(pos):
             self.bad(f"{where}: primaryKeyPosition must be an integer")
-        elif flags["primaryKey"]:
-            pk_position = pos if pos is not None and pos > 0 else 0  # filled in by load(): order of declaration
-        elif pos is not None and pos > 0:
+        elif pos is not None and not flags["primaryKey"]:
             self.bad(f"{where}: primaryKeyPosition without primaryKey: true")
+        elif flags["primaryKey"]:
+            if pos is not None and pos <= 0:
+                self.bad(f"{where}: primaryKeyPosition must be 1 or more")
+            elif pos is None:  # no position: first free one, declaration order
+                pos = next(n for n in count(1) if n not in self.pk_used)
+                self.pk_used.add(pos)
+            pk_position = pos
         opts = self.options(lt, p["logicalTypeOptions"], where) if "logicalTypeOptions" in p else {}
         enum = self.enum(p["enum"], where) if "enum" in p else None
         quality = self.quality(p.get("quality"), where, name, names, "property") if "quality" in p else []
@@ -458,7 +466,7 @@ class _Walker:
             self.bad(f"{where}: key 'query' makes no sense on a library rule {SUFFIX}")
         metric = r.get("metric")
         args = r.get("arguments", {})
-        if metric not in METRIC_LEVELS:
+        if not isinstance(metric, str) or metric not in METRIC_LEVELS:
             self.bad(f"{where}: metric {metric!r} {SUFFIX}; supported: {', '.join(METRIC_LEVELS)}")
             return None
         if level not in METRIC_LEVELS[metric]:
@@ -479,8 +487,12 @@ class _Walker:
             if k not in allowed:
                 self.bad(f"{where}: arguments.{k} is not supported for {metric} at {level} level {SUFFIX}")
         for k in ("missingValues", "validValues"):
-            if k in args and k in allowed and not (isinstance(args[k], list) and args[k]):
-                self.bad(f"{where}: arguments.{k} must be a non-empty list")
+            if k in args and k in allowed:
+                v = args[k]
+                if not (isinstance(v, list) and v):
+                    self.bad(f"{where}: arguments.{k} must be a non-empty list")
+                elif not all(_scalar(x) for x in v):
+                    self.bad(f"{where}: arguments.{k} entries must be strings or numbers")
         if metric == "invalidValues":
             if "validValues" not in args and "pattern" not in args:
                 self.bad(f"{where}: invalidValues needs arguments.validValues or arguments.pattern")
@@ -536,7 +548,7 @@ class _Walker:
             if not _int(value) or value <= 0:
                 self.bad(f"{where}: freshness value must be a positive integer, got {value!r}")
                 ok = False
-            if unit not in FRESHNESS_UNITS:
+            if not isinstance(unit, str) or unit not in FRESHNESS_UNITS:
                 self.bad(f"{where}: freshness unit {unit!r} {SUFFIX}; use d/day/days, h/hr/hour/hours, "
                          "min/minute/minutes")
                 ok = False
@@ -550,7 +562,10 @@ class _Walker:
                     self.bad(f"{where}: element names unknown column {col!r}")
                     ok = False
             if ok:
-                found.append(Freshness(col, dt.timedelta(**{FRESHNESS_UNITS[unit]: value})))
+                try:
+                    found.append(Freshness(col, dt.timedelta(**{FRESHNESS_UNITS[unit]: value})))
+                except OverflowError:
+                    self.bad(f"{where}: freshness value {value!r} is too large")
         if len(found) > 1:
             self.bad(f"slaProperties: {len(found)} freshness entries; only one is supported {SUFFIX}")
             return None
@@ -564,13 +579,13 @@ def load(path: str, server: str | None = None) -> Contract:
             doc = yaml.load(f, Loader=_Loader)
     except OSError as e:
         raise ContractError([f"cannot read contract: {e}"]) from None
-    except yaml.YAMLError as e:
+    except (yaml.YAMLError, ValueError, TypeError) as e:  # ValueError: bad UTF-8, 2024-02-30; TypeError: list key
         raise ContractError([f"invalid YAML: {str(e).replace(chr(10), ' ')}"]) from None
     if not isinstance(doc, dict):
         raise ContractError(["contract must be a YAML mapping"])
 
     w.keys(doc, "top", "contract")
-    if doc.get("apiVersion") not in API_VERSIONS:
+    if not isinstance(doc.get("apiVersion"), str) or doc["apiVersion"] not in API_VERSIONS:
         w.bad(f"apiVersion {doc.get('apiVersion')!r} {SUFFIX}; supported: v3.0.0 to v3.2.0")
     if doc.get("kind") != "DataContract":
         w.bad(f"kind must be 'DataContract', got {doc.get('kind')!r}")
@@ -601,17 +616,23 @@ def load(path: str, server: str | None = None) -> Contract:
                 w.bad("schema[0]: 'properties' must be a non-empty list")
                 plist = []
             names = [p["name"] for p in plist if isinstance(p, dict) and isinstance(p.get("name"), str)]
-            for n in sorted({n for n in names if names.count(n) > 1}):
-                w.bad(f"schema[0]: duplicate property name {n!r}")
+            by_fold: dict[str, list[str]] = {}
+            for n in names:  # DuckDB identifiers are case-insensitive: `id` and `ID` cannot both be columns
+                by_fold.setdefault(n.casefold(), []).append(n)
+            for group in by_fold.values():
+                if len(group) > 1:
+                    w.bad(f"schema[0]: duplicate property names {', '.join(map(repr, group))} "
+                          "(compared case-insensitively, like DuckDB column names)")
+            explicit = [p["primaryKeyPosition"] for p in plist if isinstance(p, dict)
+                        and p.get("primaryKey") is True and _int(p.get("primaryKeyPosition"))
+                        and p["primaryKeyPosition"] > 0]
+            for n, c in sorted(Counter(explicit).items()):
+                if c > 1:
+                    w.bad(f"schema[0]: primaryKeyPosition {n} used by {c} properties")
+            w.pk_used.update(explicit)
             props = [x for i, p in enumerate(plist) if (x := w.prop(p, i, names))]
             if "quality" in obj:
                 quality = w.quality(obj["quality"], "schema[0]", None, names, "schema")
-            nxt = 1
-            for i, p in enumerate(props):  # a primary-key member without a position: declaration order
-                if p.pk_position == 0:
-                    while any(q.pk_position == nxt for q in props):
-                        nxt += 1
-                    props[i] = Property(**{**p.__dict__, "pk_position": nxt})
             if "slaProperties" in doc:
                 fresh = w.freshness(doc["slaProperties"], obj_name, names)
 
