@@ -1,0 +1,42 @@
+name: ci
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install -e .
+      - run: python tests/test_contract.py
+      - run: python tests/test_run.py
+      - run: python tests/test_cli.py
+
+  # dcc takes ~3 s per contract (~10 min in all), so this runs once per push, not once per Python version.
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install "datacontract-cli[duckdb,parquet]==1.2.12" -e .
+      - run: scripts/fetch-releases.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: python tests/parity.py --dogfood
+        env:
+          DCC_UTC: "1"

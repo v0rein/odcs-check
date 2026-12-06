@@ -380,8 +380,13 @@ def test_sql_rule():
     schema = {"type": "sql", "query": 'SELECT count(*) FROM {object}', "mustBe": 2}
     assert not failed(run(_rules_contract([1, 2], [], [schema])))
     evil = {"type": "sql", "query": "WITH x AS (DELETE FROM {object} RETURNING *) SELECT count(*) FROM x", "mustBe": 2}
-    rs = run(_rules_contract([1, 2], [], [evil, {"type": "library", "metric": "rowCount", "mustBe": 2}]))
-    assert not failed(rs), rs  # the DELETE ran, was rolled back: rowCount still sees both rows
+    # duckdb >=2 parses the DML CTE, so it runs and is rolled back; duckdb 1.5 (the only one on py3.10)
+    # rejects it at load ("A CTE needs a SELECT"). Both are safe: the data is never changed.
+    try:
+        rs = run(_rules_contract([1, 2], [], [evil, {"type": "library", "metric": "rowCount", "mustBe": 2}]))
+        assert not failed(rs), rs  # the DELETE ran, was rolled back: rowCount still sees both rows
+    except ContractError:
+        assert duckdb.__version__ < "2", duckdb.__version__
     assert run(load(str(CONTRACTS / "idents_ok.yaml"))) and verdict("sql_property_ok") == "pass"
     assert verdict("sql_multirow_bad") == "fail" and verdict("sql_mustnotbe_nonnumber_bad") == "fail"
 
